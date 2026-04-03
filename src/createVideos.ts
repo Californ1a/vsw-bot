@@ -80,13 +80,14 @@ async function createPage(video: youtube_v3.Schema$Video, titleInfo: VideoTitleI
 
 	// Create page content
 	let content = mediaTemplate;
-	content = content.replace(/NAME/g, titleInfo.originalTitle)
-		.replace(/MEDIA/g, titleInfo.mediaTitle)
-		.replace(/DATE/g, date)
-		.replace(/TYPE/g, 'video')
-		.replace(/DURATION/g, duration)
-		.replace(/YOUTUBE_URL/g, url)
-		.replace(/DESCRIPTION/g, description);
+	content = content.replace(/%NAME%/g, titleInfo.originalTitle)
+		.replace(/%MEDIA%/g, titleInfo.mediaTitle)
+		.replace(/%DATE%/g, date)
+		.replace(/%TYPE%/g, 'video')
+		.replace(/%CATEGORY%/g, (description === '') ? 'Shorts' : '')
+		.replace(/%DURATION%/g, duration)
+		.replace(/%YOUTUBE_URL%/g, url)
+		.replace(/%DESCRIPTION%/g, description);
 
 	if (titleInfo.restrictedTitleReasons.length > 0) {
 		const restrictionStr = titleInfo.restrictedTitleReasons.join('; ');
