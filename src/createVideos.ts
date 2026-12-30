@@ -8,6 +8,7 @@ import type { youtube_v3 } from '@googleapis/youtube';
 import fs from 'node:fs/promises';
 import { Buffer } from 'node:buffer';
 import readline from 'node:readline/promises';
+import { imageDimensionsFromStream } from 'image-dimensions';
 
 const rl = readline.createInterface({
 	input: process.stdin,
@@ -119,7 +120,7 @@ async function uploadThumbnail(video: youtube_v3.Schema$Video, titleInfo: VideoT
 	// Upload thumbnail image
 	log(`[I] Uploading video's thumbnail image: ${titleInfo.mediaTitle}`);
 	const thumbs = video.snippet?.thumbnails || {};
-	let best: youtube_v3.Schema$Thumbnail | undefined;
+	let best: Response | undefined;
 	let bestResolution = 0;
 	for (const value of Object.values(thumbs)) {
 		const thumb = value as youtube_v3.Schema$Thumbnail | undefined;
@@ -129,30 +130,40 @@ async function uploadThumbnail(video: youtube_v3.Schema$Video, titleInfo: VideoT
 		const h = thumb.height || 0;
 		const resolution = w * h;
 		if (resolution > bestResolution) {
-			bestResolution = resolution;
-			best = thumb;
+			try {
+				const img = await fetch(thumb.url);
+				if (!img.body) continue;
+				const dimensions = await imageDimensionsFromStream(img.body);
+				if (!dimensions) continue;
+				if (dimensions.width * dimensions.height !== resolution) {
+					log(`[W] Thumbnail resolution mismatch for ${thumb.url}: expected ${resolution}, got ${dimensions.width * dimensions.height}`);
+					continue;
+				}
+				bestResolution = resolution;
+				best = img;
+			} catch(e) {
+				log(`[E] Error fetching thumbnail: ${thumb.url}`);
+			}
 		}
 	}
-	if (!best?.url) return;
+	if (!best) return;
 	
-	const imageUrl = best.url;
 	const tempFilename = `thumbnail-${Date.now()}.jpg`;
 	try {
-		const img = await fetch(imageUrl);
-		const bytes = await img.bytes()
+		const bytes = await best.bytes();
 
 		const controller = new AbortController();
 		const { signal } = controller;
 		await fs.writeFile(tempFilename, bytes, { signal });
 		if (process.env.NODE_ENV === 'production') {
-			await bot.upload(tempFilename, `${titleInfo.mediaTitle}.jpg`, `{{Media thumbnail|link=${imageUrl}}}`, {
+			await bot.upload(tempFilename, `${titleInfo.mediaTitle}.jpg`, `{{Media thumbnail|link=${best.url}}}`, {
 				comment: `Automated upload of thumbnail image for YouTube video ${url}`,
 			});
 		} else {
-			log(`[S] (Simulated) Uploaded image: ${imageUrl}`);
+			log(`[S] (Simulated) Uploaded image: ${best.url}`);
 		}
 	} catch (error) {
-		log(`[E] Error uploading image: ${imageUrl}`);
+		log(`[E] Error uploading image: ${best.url}`);
 		log(error);
 		process.exit(1);
 	}
