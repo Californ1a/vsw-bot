@@ -122,8 +122,15 @@ async function uploadThumbnail(video: youtube_v3.Schema$Video, titleInfo: VideoT
 	const thumbs = video.snippet?.thumbnails || {};
 	let best: Response | undefined;
 	let bestResolution = 0;
-	for (const value of Object.values(thumbs)) {
-		const thumb = value as youtube_v3.Schema$Thumbnail | undefined;
+	const sortedThumbs = (Object.keys(thumbs) as (keyof typeof thumbs)[]).sort((a, b) => {
+		const thumbA = thumbs[a] as youtube_v3.Schema$Thumbnail | undefined;
+		const thumbB = thumbs[b] as youtube_v3.Schema$Thumbnail | undefined;
+		const resA = (thumbA?.width || 0) * (thumbA?.height || 0);
+		const resB = (thumbB?.width || 0) * (thumbB?.height || 0);
+		return resB - resA;
+	});
+	for (const value of sortedThumbs) {
+		const thumb = thumbs[value] as youtube_v3.Schema$Thumbnail | undefined;
 		if (!thumb?.url) continue;
 
 		const w = thumb.width || 0;
